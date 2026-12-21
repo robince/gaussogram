@@ -4,8 +4,8 @@
 
 use crate::error::GaussogramError;
 use crate::window::{
-    box_band_screen, complex_global_screen, gaussian_sigma_screen, wide_top_sigma, GaussianScreens,
-    TopWindow, WindowKind,
+    box_band_screen, complex_global_screen, gaussian_sigma_screen, matched_sigma, wide_top_sigma,
+    GaussianScreens, TopWindow, WindowKind,
 };
 
 /// A band reads the contiguous spectrum slice `[src_lo, src_hi)` and writes its
@@ -33,8 +33,7 @@ pub struct Window {
     pub fcentre: usize,
     /// §3.2: the top-window shape, set only on tiling A's top band in
     /// `dyadic_dual_real` (the band just below the width-1 Nyquist band);
-    /// `None` on every other band. Gaussian windows only: a box window ignores
-    /// it.
+    /// `None` on every other band. A box window ignores it.
     pub top_window: Option<TopWindow>,
     /// Precomputed frequency-domain taper for this band, length = band width.
     pub screen: Vec<f64>,
@@ -86,6 +85,7 @@ fn make_window(kind: WindowKind, screens: &mut GaussianScreens, lo: usize, width
     let screen = match kind {
         WindowKind::Gaussian => screens.band_screen(fcentre as i64, width),
         WindowKind::Box => box_band_screen(width),
+        WindowKind::Matched => gaussian_sigma_screen(screens.n(), matched_sigma(width), width),
     };
     Window {
         kind,
@@ -206,7 +206,8 @@ pub fn dyadic_dual_real(n: usize) -> Result<Scheme, GaussogramError> {
 ///   frame's lower bound to the floor of the rest of the frame (condition
 ///   number ~3.5 instead of ~84 at `bpo = 1`) and, being symmetric, leaves no
 ///   step where the band's FFT wraps round. At `bpo >= 2` the plain Gaussian
-///   is already the wider one, so the screen is unchanged.
+///   is already the wider one, so the screen is unchanged. A matched window
+///   (`sigma = w / 4`) is always the narrower one, so it is always widened.
 /// * [`TopWindow::Gaussian`]: the plain Gaussian every other band uses.
 /// * [`TopWindow::Flat`]: the plain Gaussian held at its peak value from the
 ///   peak to Nyquist. Conditions the frame too, but the step at the wrap
@@ -233,7 +234,7 @@ pub fn dyadic_dual_real_with(
 
     // Shape tiling A's top band: the band just below the width-1 Nyquist band
     // that ends tiling A.
-    if kind == WindowKind::Gaussian {
+    if kind != WindowKind::Box {
         let top_idx = bands.len() - 2;
         let top = &mut windows[top_idx];
         let width = bands[top_idx].width();
@@ -242,7 +243,10 @@ pub fn dyadic_dual_real_with(
             TopWindow::Wide => {
                 // Never narrower than the plain Gaussian; when that is already
                 // the wider one, keep its screen bit for bit.
-                let sigma_default = top.fcentre as f64 / (2.0 * std::f64::consts::PI);
+                let sigma_default = match kind {
+                    WindowKind::Matched => matched_sigma(width),
+                    _ => top.fcentre as f64 / (2.0 * std::f64::consts::PI),
+                };
                 let sigma_wide = wide_top_sigma(width);
                 if sigma_wide > sigma_default {
                     top.screen = gaussian_sigma_screen(n, sigma_wide, width);

@@ -159,10 +159,24 @@ def gft1d_real(
 
     ``bands_per_octave`` (a power of two) subdivides each dyadic octave into that
     many frequency sub-bands, trading time resolution for frequency resolution.
+    With 2 or more, consider ``window_type="matched"``.
     It does **not** change the output length — ``dyadic_real`` stays ``N/2+1`` and
     ``dyadic_dual_real`` stays ``N-1`` for every value — it only reshapes the
     tiling. Running a few values (e.g. 1, 2, 4) gives complementary
     multiresolution views for far less data than a dense spectrogram.
+
+    ``window_type`` is the frequency taper of each band:
+
+    * ``"gaussian"`` (default): the S-transform Gaussian, ``sigma = fc / 2 pi``
+      bins for band centre ``fc``. It does not narrow with the bands, so with
+      ``bands_per_octave >= 2`` the band edges cut it off and the time response
+      rings: up to 2.8% of an impulse's energy in a band lands more than two
+      samples away at 2 bands per octave and 4.4% at 4, against 0.1% at 1.
+    * ``"matched"``: a Gaussian with ``sigma = width / 4`` bins, so the shape is
+      the same for every ``bands_per_octave`` and that figure stays near 0.2%.
+      Best with ``dyadic_dual_real``: on its own, ``dyadic_real`` then
+      attenuates tones at every sub-band edge (gain about 0.14).
+    * ``"box"``: no taper.
 
     ``top_window`` shapes the top band of ``dyadic_dual_real`` (tiling A's band
     just below Nyquist, whose upper half no tiling-B band covers). ``None``
@@ -173,7 +187,7 @@ def gft1d_real(
       (frame condition number ~3.5 instead of ~84 at ``bands_per_octave=1``)
       with almost no ringing in the band's time response. At
       ``bands_per_octave >= 2`` the plain Gaussian is already as wide, so
-      nothing changes.
+      nothing changes (the matched window is always widened).
     * ``"gaussian"``: the plain Gaussian every other band uses.
     * ``"flat"``: the plain Gaussian held at its peak value up to Nyquist.
       Conditions the frame too, but the step where the band's FFT wraps makes
@@ -430,7 +444,8 @@ def to_grid(
         frequency axis with no block seams. With ``dyadic_dual_real`` the offset
         B bands add extra centre nodes, so the interpolation is finer.
         ``"gauss"`` weights each band's row by its **actual window**
-        across frequency (peak at ``fcentre``, ``σ_f = fcentre / 2π``) and
+        across frequency (peak at ``fcentre``, ``σ_f = fcentre / 2π``, or
+        ``width / 4`` for ``window_type="matched"``) and
         normalises across overlapping bands (partition of unity). Unlike
         ``"block"`` (which smears a band over its full ``±3σ`` storage support ≈
         1.58 octaves) and ``"linear"`` (which spreads it linearly to the
@@ -561,7 +576,9 @@ def to_grid(
                 # their support.
                 wj = np.ones(r1 - r0, dtype=np.float64)
             else:
-                sigma = fc / (2.0 * np.pi)  # freq-domain σ of the band Gaussian
+                # Frequency-domain σ of the band Gaussian; width / 4 mirrors
+                # matched_sigma in the Rust core.
+                sigma = w / 4.0 if window_type == "matched" else fc / (2.0 * np.pi)
                 # Mirror the forward transform's top window on the dual scheme's
                 # top band (the one ending just below the width-1 Nyquist band).
                 is_top = scheme == "dyadic_dual_real" and lo + w == n // 2

@@ -160,6 +160,7 @@ else  % 'gauss': weight each band by its window profile, normalise overlaps
     top_edge_gain = 0.63;   % mirrors TOP_EDGE_GAIN in the Rust core
     is_box = strcmpi(string(p.Results.window), "box");
     top_shaped = strcmpi(string(p.Results.scheme), "dyadic_dual_real");
+    is_matched = strcmpi(string(p.Results.window), "matched");
     for b = 1:numel(bands.src_lo)
         lo = bands.src_lo(b);          % 0-based
         w = bands.width(b);
@@ -176,7 +177,11 @@ else  % 'gauss': weight each band by its window profile, normalise overlaps
             % support.
             wj = ones(numel(f), 1);
         else
-            sigma = fc / (2.0 * pi);   % freq-domain sigma of the band Gaussian
+            if is_matched
+                sigma = w / 4;         % mirrors matched_sigma in the Rust core
+            else
+                sigma = fc / (2.0 * pi);   % freq-domain sigma of the band Gaussian
+            end
             % Mirror the forward transform's top window on the dual scheme's
             % Gaussian top band (the one ending just below the width-1 Nyquist band).
             is_top = top_shaped && lo + w == n / 2;

@@ -39,34 +39,44 @@ def band_screen(n: int, fcentre: int, w: int, window_type: str) -> np.ndarray:
         return np.ones(w)
     if w == 1:
         return np.array([1.0])
+    if window_type == "matched":
+        return periodised_gaussian(n, w / 4.0, w)
     f = freq_gaussian(n, fcentre)
     k = np.arange(w)
     return f[(k - w // 2) % n]
 
 
+def periodised_gaussian(n: int, sigma: float, w: int) -> np.ndarray:
+    """Gaussian of width ``sigma`` bins, peak exactly 1 at local index ``w//2``
+    (period-``n`` images included)."""
+    d = np.arange(w) - w // 2
+    p = sum(np.exp(-((d + j * n) ** 2) / (2.0 * sigma**2)) for j in (-1, 0, 1))
+    p0 = sum(np.exp(-((j * n) ** 2) / (2.0 * sigma**2)) for j in (-1, 0, 1))
+    return p / p0
+
+
 TOP_EDGE_GAIN = 0.63
 
 
-def top_screen(n: int, fcentre: int, w: int, top_window: str) -> np.ndarray:
+def top_screen(
+    n: int, fcentre: int, w: int, top_window: str, window_type: str = "gaussian"
+) -> np.ndarray:
     """Gaussian screen of the dual scheme's top band (tiling A's band ending
-    at N/2). ``"wide"``: ``sigma = max(fc / 2 pi, (w/2) / sqrt(2 ln(1/0.63)))``,
+    at N/2). ``"wide"``: ``sigma = max(sigma_plain, (w/2) / sqrt(2 ln(1/0.63)))``,
     sampled around the same peak (period-N images included, peak exactly 1);
     ``"flat"``: the plain screen held at its peak value from the peak up."""
-    plain = band_screen(n, fcentre, w, "gaussian")
+    plain = band_screen(n, fcentre, w, window_type)
     if top_window == "gaussian":
         return plain
     if top_window == "flat":
         out = plain.copy()
         out[w // 2 :] = plain[w // 2]
         return out
-    sigma_default = fcentre / (2.0 * np.pi)
+    sigma_default = w / 4.0 if window_type == "matched" else fcentre / (2.0 * np.pi)
     sigma_wide = (w / 2.0) / np.sqrt(2.0 * np.log(1.0 / TOP_EDGE_GAIN))
     if sigma_wide <= sigma_default:
         return plain
-    d = np.arange(w) - w // 2
-    p = sum(np.exp(-((d + j * n) ** 2) / (2.0 * sigma_wide**2)) for j in (-1, 0, 1))
-    p0 = sum(np.exp(-((j * n) ** 2) / (2.0 * sigma_wide**2)) for j in (-1, 0, 1))
-    return p / p0
+    return periodised_gaussian(n, sigma_wide, w)
 
 
 def reference_forward(
@@ -89,8 +99,8 @@ def reference_forward(
     for lo, w, fc, off in zip(lay.src_lo, lay.width, lay.fcentre, lay.out_off):
         lo, w, fc, off = int(lo), int(w), int(fc), int(off)
         is_top = scheme == "dyadic_dual_real" and lo + w == n // 2
-        if is_top and window_type == "gaussian":
-            screen = top_screen(n, fc, w, top_window)
+        if is_top and window_type != "box":
+            screen = top_screen(n, fc, w, top_window, window_type)
         else:
             screen = band_screen(n, fc, w, window_type)
         windowed = spectrum[lo : lo + w] * screen
@@ -116,7 +126,7 @@ def signals(n: int) -> dict:
 
 
 @pytest.mark.parametrize("scheme", ["dyadic_real", "dyadic_dual_real"])
-@pytest.mark.parametrize("window_type", ["gaussian", "box"])
+@pytest.mark.parametrize("window_type", ["gaussian", "matched", "box"])
 @pytest.mark.parametrize("bands_per_octave", [1, 2, 4])
 @pytest.mark.parametrize("n", [8, 32, 256])
 def test_forward_matches_reference(scheme, window_type, bands_per_octave, n):
@@ -136,19 +146,21 @@ def test_forward_matches_reference(scheme, window_type, bands_per_octave, n):
         )
 
 
+@pytest.mark.parametrize("window_type", ["gaussian", "matched"])
 @pytest.mark.parametrize("top_window", ["wide", "gaussian", "flat"])
 @pytest.mark.parametrize("bands_per_octave", [1, 2, 4])
 @pytest.mark.parametrize("n", [8, 32, 256, 1024])
-def test_dual_top_window_matches_reference(top_window, bands_per_octave, n):
+def test_dual_top_window_matches_reference(top_window, bands_per_octave, n, window_type):
     for name, x in signals(n).items():
         got = g.gft1d_real(
             np.ascontiguousarray(x),
             scheme="dyadic_dual_real",
+            window_type=window_type,
             top_window=top_window,
             bands_per_octave=bands_per_octave,
         )
         want = reference_forward(
-            x, "dyadic_dual_real", "gaussian", bands_per_octave, top_window
+            x, "dyadic_dual_real", window_type, bands_per_octave, top_window
         )
         err = np.max(np.abs(got - want))
         assert err < 1e-12, (
