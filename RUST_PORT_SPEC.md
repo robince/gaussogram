@@ -343,6 +343,9 @@ FFT loop. The DC and Nyquist bands (width 1) are exact and need no taper regardl
 ### 3.3 Window kinds
 
 Support `gaussian` (default) and `box`, matching the C `gaussian`/`box` function pointers.
+A third kind, `matched`, is gaussogram's own: a Gaussian with `sigma = width / 4` bins, peak
+at local index `width/2`, so its shape does not depend on `bands_per_octave` (width-1 bands
+stay exact, and `top_window` applies as for `gaussian`).
 `box` must be accepted by the real transforms too (there is a Python test
 `test_real_transform_accepts_box_window`). Reject unknown window names with an error
 mentioning `window_type`.

@@ -15,7 +15,10 @@ function coeffs = gaussogram(signal, varargin)
 %                          'dyadic_real' (exactly invertible, N/2+1 coeffs), or
 %                          'dyadic_complex' (complex input, N coeffs; the port
 %                          of the legacy complex transform, Python gft1d).
-%     'window'           - 'gaussian' (default) or 'box'.
+%     'window'           - 'gaussian' (default), 'matched' or 'box'. 'matched'
+%                          is a Gaussian scaled to each band (sigma = width/4),
+%                          which avoids time-domain ringing when
+%                          'bands_per_octave' is 2 or more.
 %     'top_window'       - shape of the top band of 'dyadic_dual_real' (the
 %                          band just below Nyquist, which no offset band covers):
 %                          'wide' (default) a Gaussian widened so its band-edge

@@ -101,7 +101,14 @@ confine energy to a blob. (For compact peaks on the single cover, use
 
 ---
 
-## Two caveats worth knowing
+## Three caveats worth knowing
+
+**Time-domain ringing at `bpo >= 2` (window).** The default Gaussian keeps the
+S-transform width `σ = fc/2π` whatever the band's width, so narrower bands truncate
+it and approach a box, whose time response has slowly decaying side lobes.
+`window_type="matched"` scales the Gaussian with the band (`σ = width/4`) and
+avoids this; the main README has the measurements. The figures here use the
+default window.
 
 **Low-frequency time placement (display).** `to_grid` anchors each band's `width`
 samples at their true time positions `j·N/width` (where the unshifted per-band

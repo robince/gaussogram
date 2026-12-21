@@ -17,7 +17,9 @@ switch lower(string(window))
         window_id = 0;
     case "box"
         window_id = 1;
+    case "matched"
+        window_id = 2;
     otherwise
-        error('gaussogram:window', "window must be 'gaussian' or 'box'.");
+        error('gaussogram:window', "window must be 'gaussian', 'matched', or 'box'.");
 end
 end

@@ -39,8 +39,14 @@ the Gaussian "dead zones" at octave joins that the single dyadic cover suffers.
 | `dyadic_real` | real | `N/2 + 1` | **yes** | baseline single dyadic cover; the invertible, critically-sampled transform |
 | `dyadic_complex` | complex | `N` | no | symmetric complex dyadic scheme (port of the legacy complex transform); min `N = 8` |
 
-`N` must be a power of two. The Gaussian window is the default; a `box` window is
-also available.
+`N` must be a power of two. The `window_type` option sets the frequency taper of
+each band:
+
+- `"gaussian"` *(default)*: the S-transform Gaussian, whose width is set by the
+  band's centre frequency (`σ = fc/2π` bins).
+- `"matched"`: a Gaussian whose width is set by the band's own width
+  (`σ = width/4` bins). Recommended with `bands_per_octave >= 2` (see below).
+- `"box"`: no taper.
 
 No offset band can be centred on Nyquist (it would need bins above `N/2`), so in
 `dyadic_dual_real` the upper half of the top dyadic band is covered by that band
@@ -86,6 +92,24 @@ Every panel stores the signal in the **same 511 coefficients**; raising
 impulse ridge widens; the tones and chirp sharpen in frequency):
 
 ![bands_per_octave on the dyadic_dual_real scheme](reports/figures/bpo_dyadic_dual_real.png)
+
+The default Gaussian does not narrow as the bands do, so at
+`bands_per_octave >= 2` the band edges cut it off and the time response rings.
+`window_type="matched"` keeps the same shape for every value. The table gives the
+fraction of an impulse's energy that lands more than two samples away from it in
+the band (`N = 1024`, worst band of the octave `[N/8, N/4)`, averaged over impulse
+positions):
+
+| `bands_per_octave` | `"gaussian"` | `"matched"` |
+|---:|---:|---:|
+| 1 | 0.13% | 0.18% |
+| 2 | 2.80% | 0.18% |
+| 4 | 4.38% | 0.18% |
+| 8 | 4.61% | 0.18% |
+
+Use it with `dyadic_dual_real`, whose offset bands cover the sub-band edges. With
+`dyadic_real` alone, a matched window attenuates tones at every sub-band edge (to a
+gain of about 0.14), and the inverse amplifies edits there.
 
 See [`reports/bands_per_octave.md`](reports/bands_per_octave.md) for the full
 write-up (including the invertible `dyadic_real` version).

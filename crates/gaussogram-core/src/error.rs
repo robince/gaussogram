@@ -30,7 +30,7 @@ pub enum GaussogramError {
         got: usize,
     },
 
-    #[error("unknown window_type '{0}' (expected 'gaussian' or 'box')")]
+    #[error("unknown window_type '{0}' (expected 'gaussian', 'matched' or 'box')")]
     UnknownWindow(String),
 
     #[error("scheme '{0}' is not invertible")]

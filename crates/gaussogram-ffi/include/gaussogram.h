@@ -30,6 +30,7 @@ extern "C" {
 /* window_id values for gaussogram_create / gaussogram_create_ex. */
 #define GAUSSOGRAM_WINDOW_GAUSSIAN 0
 #define GAUSSOGRAM_WINDOW_BOX 1
+#define GAUSSOGRAM_WINDOW_MATCHED 2 /* Gaussian, sigma = band width / 4 */
 
 /* top_window_id values for gaussogram_create / gaussogram_create_ex: the
  * shape of tiling A's top band in dyadic_dual_real. Other schemes accept only
