@@ -214,6 +214,12 @@ def inverse_real(
       tilings, so it is far less sensitive to edits near octave joins than
       inverting tiling A alone.
 
+    Prefer ``dyadic_dual_real`` if you edit coefficients before inverting.
+    ``dyadic_real`` has to divide by its window, whose gain falls to about 0.11
+    at the band edges with ``bands_per_octave=1``, so an edit or error there is
+    amplified up to about 9 times in amplitude (about 1.6 times for the dual
+    scheme).
+
     ``scheme=None`` infers the scheme from the length: ``N/2+1`` is always
     ``2^k+1`` and ``N-1`` is always ``2^k-1``, which never coincide.
 
@@ -423,7 +429,7 @@ def to_grid(
         and linearly interpolates between adjacent band centres, giving a smooth
         frequency axis with no block seams. With ``dyadic_dual_real`` the offset
         B bands add extra centre nodes, so the interpolation is finer.
-        ``"gauss"`` weights each band's row by its **actual Gaussian window**
+        ``"gauss"`` weights each band's row by its **actual window**
         across frequency (peak at ``fcentre``, ``σ_f = fcentre / 2π``) and
         normalises across overlapping bands (partition of unity). Unlike
         ``"block"`` (which smears a band over its full ``±3σ`` storage support ≈
@@ -433,7 +439,8 @@ def to_grid(
         blob at its frequency. Best matches the transform's real resolution for
         the overlapping dual scheme. The top band of ``dyadic_dual_real``
         follows ``top_window`` (wider for ``"wide"``, flat above its peak for
-        ``"flat"``), as in the forward transform.
+        ``"flat"``), as in the forward transform. With ``window_type="box"``
+        the window is flat over the band, and so are the weights.
     normalize:
         Per-band brightness normalisation. A spectral line of fixed amplitude
         produces coefficients of magnitude ``∝ 1/width``, so wider (higher-
@@ -549,19 +556,15 @@ def to_grid(
                 continue
             row = band_row(off, w)
             rows = row_freqs[r0:r1]
-            if w == 1 or fc == 0:
-                # DC / width-1 bands carry no taper: flat over their support.
+            if w == 1 or window_type == "box":
+                # Width-1 bands and box windows carry no taper: flat over
+                # their support.
                 wj = np.ones(r1 - r0, dtype=np.float64)
             else:
                 sigma = fc / (2.0 * np.pi)  # freq-domain σ of the band Gaussian
                 # Mirror the forward transform's top window on the dual scheme's
                 # top band (the one ending just below the width-1 Nyquist band).
-                # Box windows ignore top_window in the transform, so here too.
-                is_top = (
-                    scheme == "dyadic_dual_real"
-                    and window_type == "gaussian"
-                    and lo + w == n // 2
-                )
+                is_top = scheme == "dyadic_dual_real" and lo + w == n // 2
                 if is_top and top == "wide":
                     sigma_wide = (w / 2.0) / np.sqrt(2.0 * np.log(1.0 / _TOP_EDGE_GAIN))
                     sigma = max(sigma, sigma_wide)
@@ -748,6 +751,11 @@ def coefficient_adjacency(
     three fine ones, and a fine coefficient on a coarse tile boundary links to
     both coarse neighbours.
 
+    The Nyquist coefficient of the real schemes has no edges. Its tile spans the
+    whole record next to the band with the finest time resolution, so joining
+    them would put every top-band coefficient within two steps of every other
+    and merge unrelated events into one cluster.
+
     The transform is circular, but by default the graph is not: no edge joins
     the end of the record to its start, so clusters (e.g. permutation cluster
     statistics) cannot wrap from ``t ≈ n`` to ``t = 0``. Pass
@@ -780,9 +788,17 @@ def coefficient_adjacency(
             add(b["gidx"][:-1], b["gidx"][1:], 0)
         if circular and b["w"] >= 3:
             add(b["gidx"][-1], b["gidx"][0], 0)
-    # band: frequency-adjacent bands within each tiling, time-aligned
+    # band: frequency-adjacent bands within each tiling, time-aligned. The real
+    # schemes' width-1 Nyquist band is left out: its one coefficient spans the
+    # whole record, so it would link to every coefficient of the top band.
+    def is_nyquist(b):
+        return scheme != "dyadic_complex" and b["lo"] == n // 2
+
     for tl in (0, 1):
-        tb = sorted((b for b in bands if b["tiling"] == tl), key=lambda b: b["fc"])
+        tb = sorted(
+            (b for b in bands if b["tiling"] == tl and not is_nyquist(b)),
+            key=lambda b: b["fc"],
+        )
         for a, c in zip(tb[:-1], tb[1:]):
             add(*_connect_by_time(a, c, circular), 1)
     # dual: tiling A <-> tiling B with overlapping frequency support
