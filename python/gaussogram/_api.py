@@ -635,6 +635,8 @@ def coefficient_geometry(
     bands_per_octave: int = 1,
     *,
     nyquist_flat_top: bool | None = None,
+    fs: float | None = None,
+    start: int = 0,
 ) -> CoeffGeometry:
     """Geometry of every packed coefficient as points in the time-frequency
     plane (see :class:`CoeffGeometry`). Use as positional features for a
@@ -643,6 +645,12 @@ def coefficient_geometry(
     With ``bands_per_octave > 1`` each octave holds several sub-bands; ``level``
     is the octave index and ``sub`` is the rank within the octave, so the two
     together locate a coefficient on the (log-frequency, sub-band) lattice.
+
+    By default times are in samples and frequencies in bins. Pass the sampling
+    rate ``fs`` in Hz to get ``time`` and ``dt`` in seconds, ``freq`` and ``df``
+    in Hz (then ``dt * df == 1``) and ``logf`` as log2 of Hz. ``start`` is the
+    sample that counts as time 0, such as ``PaddedSignal.start``. ``level`` and
+    the other index fields do not change.
     """
     top = _resolve_top_window(top_window, nyquist_flat_top)
     lay = scheme_bands(n, scheme, window_type, top, bands_per_octave)
@@ -682,7 +690,17 @@ def coefficient_geometry(
         sub[idx] = b_sub[bi]
         tiling[idx] = b_tiling[bi]
         band[idx] = bi
-    logf = np.log2(np.maximum(np.abs(freq), 0.5))
+    time -= start
+    half_bin = 0.5
+    if fs is not None:
+        if not (np.isfinite(fs) and fs > 0):
+            raise ValueError(f"fs must be positive, got {fs!r}")
+        time /= fs
+        dt /= fs
+        freq *= fs / n
+        df *= fs / n
+        half_bin *= fs / n
+    logf = np.log2(np.maximum(np.abs(freq), half_bin))
     return CoeffGeometry(time, freq, dt, df, logf, level, sub, tiling, band)
 
 

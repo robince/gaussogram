@@ -130,6 +130,24 @@ c = h.forward(x); xr = h.inverse(c)
 C = h.forward_batch(np.random.randn(100, 512))   # (100, N/2+1)
 ```
 
+### Real recordings
+
+The transform needs a power-of-two length and treats the signal as circular, so
+the end of a record wraps round to its start. For real data, pad first and then
+ignore the coefficients that the edges affect:
+
+```python
+fs = 1000.0                                       # sampling rate, Hz
+p = g.pad_signal(x, min_pad=100, detrend="linear")   # any length -> power of two
+c = g.gft1d_real(p.x)
+
+geo = g.coefficient_geometry(p.n, fs=fs, start=p.start)   # seconds and Hz
+ok = g.coefficient_valid(p.n, p.start, p.length)          # False near the edges
+psd = g.coefficient_power(c, p.n, fs=fs)                  # signal² / Hz
+
+xr = p.restore(g.inverse_real(c))                 # original samples, trend added back
+```
+
 ### Python API
 
 - `gft1d_real(x, scheme=…, window_type=…, top_window=…, bands_per_octave=…)` — forward GFT of a real signal. `top_window` (`"wide"` default, `"gaussian"`, `"flat"`) shapes the top band of `dyadic_dual_real` (see *Transforms / schemes*). The old `nyquist_flat_top=True` still works as a deprecated alias for `"flat"` (with a `DeprecationWarning`).
@@ -140,6 +158,14 @@ C = h.forward_batch(np.random.randn(100, 512))   # (100, N/2+1)
   C-contiguous `(count, N)` array, parallel across rows), `.inverse(c)`.
   One handle per thread; the free functions are thread-safe.
 - `scheme_bands(n, …)` / `output_len(n, …)` — per-band geometry (`BandLayout`) and packed length.
+- `pad_signal(x, min_pad=0, mode="reflect", detrend=None)` — pad real signals of
+  any length to a power of two. Returns a `PaddedSignal` (`x`, `start`, `length`,
+  `trend`, `n`, `.restore(y)`).
+- `coefficient_valid(n, start, length, tol=0.01, …)` — mask of the coefficients
+  that do not depend on the record's edges (like a wavelet cone of influence).
+- `coefficient_power(coeffs, n, fs=1.0, scaling="density", …)` — calibrated
+  one-sided power: `"density"` (signal²/Hz) or `"spectrum"` (signal², `A²/2` for a
+  sinusoid at a band centre).
 - `partitions(n)` / `real_partitions(n)` — legacy partition boundaries.
 - `to_grid(coeffs, n, …)` — render packed coefficients to an image, `(N/2+1, N)`
   by default or `(n_freq, n_time)` (use a screen-sized shape for long signals:
@@ -151,7 +177,8 @@ C = h.forward_batch(np.random.randn(100, 512))   # (100, N/2+1)
 - `coefficient_geometry(n, …)` / `coefficient_adjacency(n, …)` — **basis
   geometry for downstream models** (signal-independent). The first gives each
   coefficient's time-frequency tile (`time`, `freq`, `dt`, `df`, `level` octave
-  index, `sub` within-octave rank, `tiling`, …) as positional features; the
+  index, `sub` within-octave rank, `tiling`, …) as positional features, in samples
+  and bins or, with `fs=`, in seconds and Hz; the
   second gives a sparse neighbourhood
   graph (`time` / `band` / `dual` edges) for GNNs, graph-Laplacian smoothness, or
   structured-sparsity groups — letting a model use the packed ~N vector natively
@@ -187,6 +214,10 @@ grid = gaussogram_to_grid(c, 512, 'scheme', 'dyadic_real', 'bands_per_octave', 2
   `'bands_per_octave'` and `'top_window'` must match the forward call.
 - `Gaussogram1d(n, …)` — reusable engine: `.forward(x)` (vector or batch
   matrix), `.inverse(c)` for both real schemes.
+- `gaussogram_pad_signal`, `gaussogram_unpad_signal`,
+  `gaussogram_coefficient_valid`, `gaussogram_coefficient_power` — helpers for real
+  recordings, as in Python (`gaussogram_coefficient_geometry` takes `'fs'` and
+  `'start'`).
 - `gaussogram_scheme_bands`, `gaussogram_output_len`, `gaussogram_partitions`,
   `gaussogram_to_grid` — as in Python.
 - `gaussogram_coefficient_geometry`, `gaussogram_coefficient_adjacency`
