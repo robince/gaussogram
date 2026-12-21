@@ -139,8 +139,9 @@ Up-chirp (15→85) ridge MAE (bins, lower = better):
   display.
 - **nsgt** looks the sharpest in frequency (4 bpo) but has the worst time
   isolation; it's the opposite tradeoff to ours.
-- **ours** sit in the balanced middle: ~2× DOF, good time isolation, clean join
-  handling, and the only ones carrying the S-transform's absolute phase.
+- **ours** sit in the balanced middle: ~2× DOF, good time isolation and clean join
+  handling. Their phase holds the same information as a complex wavelet's; see
+  *Phase convention* in the main README.
 - **`gaussogram_dual`'s** apparent edge in earlier single-signal tests was partly
   because a tone on bin 64 sits exactly on one of its offset bands; on the
   up-chirp (no such coincidence) `two_channel_ramp` is clearly better.

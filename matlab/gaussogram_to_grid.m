@@ -25,11 +25,12 @@ function grid = gaussogram_to_grid(coeffs, n, varargin)
 %                     combined by max; 'linear' anchors each band at its
 %                     centre frequency and linearly interpolates between
 %                     adjacent band centres (no horizontal block seams);
-%                     'gauss' weights each band's row by its Gaussian window
+%                     'gauss' weights each band's row by its actual window
 %                     across frequency and normalises across overlapping bands
 %                     (partition of unity) - confines each band to its
 %                     effective bandwidth (best for dyadic_dual_real). The
-%                     dual scheme's top band follows 'top_window'.
+%                     dual scheme's top band follows 'top_window'; box
+%                     windows give flat weights.
 %     'normalize'   - 'none' (default) raw |coeff|; 'width' multiplies each
 %                     band by its width (L1, equal-amplitude tones equally
 %                     bright); 'energy' multiplies by sqrt(width) (L2).
@@ -157,10 +158,9 @@ else  % 'gauss': weight each band by its window profile, normalise overlaps
     grid = zeros(nfreq, ntime);
     weight_sum = zeros(nfreq, 1);
     top_edge_gain = 0.63;   % mirrors TOP_EDGE_GAIN in the Rust core
+    is_box = strcmpi(string(p.Results.window), "box");
+    top_shaped = strcmpi(string(p.Results.scheme), "dyadic_dual_real");
     is_matched = strcmpi(string(p.Results.window), "matched");
-    % Box windows ignore top_window in the transform, so here too.
-    top_shaped = strcmpi(string(p.Results.scheme), "dyadic_dual_real") && ...
-        ~strcmpi(string(p.Results.window), "box");
     for b = 1:numel(bands.src_lo)
         lo = bands.src_lo(b);          % 0-based
         w = bands.width(b);
@@ -172,8 +172,9 @@ else  % 'gauss': weight each band by its window profile, normalise overlaps
         end
         row = local_band_row(coeffs, off, w, n, interp, normalize, target_times, ntime);
         f = row_freqs(r0:r1);          % frequencies of the covered rows (column)
-        if w == 1 || fc == 0
-            % DC / width-1 bands carry no taper: flat over their support.
+        if w == 1 || is_box
+            % Width-1 bands and box windows carry no taper: flat over their
+            % support.
             wj = ones(numel(f), 1);
         else
             if is_matched

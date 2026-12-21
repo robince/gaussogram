@@ -281,7 +281,9 @@ arithmetic — **reproduce their numerics**, not a from-scratch reinterpretation
 
 Reference centre-frequency formula for a band `[fstart, fstart+fwidth)`:
 - positive bands: `fcentre = fstart + floor(fwidth/2)`
-- negative bands (complex scheme): `fcentre = abs(-N + fstart) - floor(fwidth/2)`
+- negative bands (complex scheme): `fcentre = abs(-N + fstart) - floor(fwidth/2)` in the C
+  reference. gaussogram reports `N - (fstart + fwidth - 1 - floor(fwidth/2))` instead, the
+  bin where the mirrored screen actually peaks. The screen itself follows the reference.
 
 **Fix the integer-truncation issues** present in the C/Cython code (see §10) — centre and
 width math must be done consistently and documented. Where the reference truncates, decide

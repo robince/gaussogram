@@ -334,11 +334,14 @@ pub fn dyadic_complex_with(n: usize, kind: WindowKind) -> Result<Scheme, Gaussog
         let width = hi - lo;
         let screen = global[lo..hi].to_vec();
         // fcentre is informational for the complex scheme (screen comes from the
-        // global window); record the positive-band centre.
+        // global window): the |frequency| of the bin where the screen peaks.
+        // Negative bands mirror the positive screen, so their peak is at local
+        // index `width - 1 - width/2`, on bin `lo + width - 1 - width/2`, whose
+        // frequency is that minus `n`.
         let fcentre = if lo < n / 2 {
             lo + width / 2
         } else {
-            ((n as i64 - lo as i64).unsigned_abs() as usize).saturating_sub(width / 2)
+            n - (lo + width - 1 - width / 2)
         };
         windows.push(Window {
             kind,

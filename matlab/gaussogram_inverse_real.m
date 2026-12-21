@@ -12,6 +12,9 @@ function signal = gaussogram_inverse_real(coeffs, varargin)
 %                        modified ones (thresholded, masked, denoised) it
 %                        returns the signal whose coefficients are closest to
 %                        them, using both tilings.
+%   Prefer 'dyadic_dual_real' if you edit coefficients before inverting:
+%   'dyadic_real' divides by its window, whose gain falls to about 0.11 at the
+%   band edges with one band per octave, which amplifies edits there.
 %   'scheme' [] (default) infers the scheme from the length: N/2+1 is always
 %   2^k+1 and N-1 is always 2^k-1, which never coincide. 'dyadic_complex' is
 %   not invertible.

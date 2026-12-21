@@ -48,6 +48,18 @@ each band:
   (`σ = width/4` bins). Recommended with `bands_per_octave >= 2` (see below).
 - `"box"`: no taper.
 
+If you edit coefficients before inverting (thresholding, masking, denoising),
+prefer `dyadic_dual_real`. The `dyadic_real` inverse has to divide by its window,
+which falls to a gain of about 0.11 at the band edges at `bands_per_octave = 1`,
+so changes there are strongly amplified: at `N = 256` the condition number in
+power is about 166, against 5 for the dual scheme (10 against 4 at
+`bands_per_octave = 2`).
+
+In `dyadic_complex`, positive and negative frequencies are split into different
+bands (for `N = 16`: `+1`, `+2…+3`, `+4…+7`, but `−1`, `−2`, `−3…−4`, `−5…−8`). This
+follows the reference implementation. It means `z` and `conj(z)` do not give
+mirrored coefficients, so take care when comparing `+f` with `−f`.
+
 No offset band can be centred on Nyquist (it would need bins above `N/2`), so in
 `dyadic_dual_real` the upper half of the top dyadic band is covered by that band
 alone. Its window shape is the `top_window` option:
@@ -114,6 +126,36 @@ gain of about 0.14), and the inverse amplifies edits there.
 See [`reports/bands_per_octave.md`](reports/bands_per_octave.md) for the full
 write-up (including the invertible `dyadic_real` version).
 
+### Phase convention
+
+Magnitudes need no care, and neither does any phase comparison at the *same*
+coefficient, such as phase locking across trials or the phase difference between
+two channels. To compare phase across time or between bands, use
+`coefficient_phase` instead of taking the angle of the coefficients directly.
+
+Phase only has a meaning against a reference. The stored coefficients use each
+band's **lower edge** `lo`, because that is what the per-band inverse FFT gives.
+Sample `j` of a band of width `w` sits at time `t = j·N/w` and is stored as
+
+```
+stored = relative · exp(−2πi · lo · t / N)
+```
+
+`coefficient_phase` converts this to one of two standard conventions:
+
+| `reference` | phase means | typical use |
+|---|---|---|
+| `"relative"` *(default)* | position in the cycle at that moment (0 at a peak, ±π at a trough), as for the Hilbert transform and complex wavelets | phase-amplitude coupling, spike-phase relationships, peak/trough questions |
+| `"absolute"` | phase against a cosine at the band centre with its peak at sample 0, as in the S-transform; constant for a steady tone at the centre | phase stability over time, frequency within a band |
+
+They carry the same information: `absolute = relative − 2π·f·t/N` for a band
+centred on bin `f`. In the real schemes, the stored value is the absolute one
+with alternating signs, `(−1)^j`, so the raw angle of a steady band-centre tone
+flips by π at every sample.
+
+`coefficient_phase` returns angles for analysis. Always pass the stored
+coefficients to the inverse.
+
 ## Install & quick start
 
 Build the native extension into the project environment with
@@ -164,6 +206,8 @@ C = h.forward_batch(np.random.randn(100, 512))   # (100, N/2+1)
   C-contiguous `(count, N)` array, parallel across rows), `.inverse(c)`.
   One handle per thread; the free functions are thread-safe.
 - `scheme_bands(n, …)` / `output_len(n, …)` — per-band geometry (`BandLayout`) and packed length.
+- `coefficient_phase(coeffs, n, reference="relative", …)` — phase in radians against
+  a stated reference, `"relative"` or `"absolute"` (see *Phase convention*).
 - `partitions(n)` / `real_partitions(n)` — legacy partition boundaries.
 - `to_grid(coeffs, n, …)` — render packed coefficients to an image, `(N/2+1, N)`
   by default or `(n_freq, n_time)` (use a screen-sized shape for long signals:
@@ -180,7 +224,8 @@ C = h.forward_batch(np.random.randn(100, 512))   # (100, N/2+1)
   graph (`time` / `band` / `dual` edges) for GNNs, graph-Laplacian smoothness, or
   structured-sparsity groups — letting a model use the packed ~N vector natively
   without densifying it to a grid. Cross-band edges join coefficients whose
-  time tiles overlap. The graph does not wrap from the end of the record to
+  time tiles overlap. The Nyquist coefficient has no edges, because it spans the
+  whole record and would connect every top-band coefficient. The graph does not wrap from the end of the record to
   its start unless you pass `circular=True`. `to_sparse_adjacency(adj, n, …)` converts that
   graph to a sparse matrix for cluster-based statistics (MNE/FieldTrip
   permutation clustering, TFCE) or `scipy` connected components.
@@ -211,6 +256,8 @@ grid = gaussogram_to_grid(c, 512, 'scheme', 'dyadic_real', 'bands_per_octave', 2
   `'bands_per_octave'` and `'top_window'` must match the forward call.
 - `Gaussogram1d(n, …)` — reusable engine: `.forward(x)` (vector or batch
   matrix), `.inverse(c)` for both real schemes.
+- `gaussogram_coefficient_phase(c, n, 'reference', r, …)` — phase in radians,
+  `'relative'` (default) or `'absolute'`, as in Python.
 - `gaussogram_scheme_bands`, `gaussogram_output_len`, `gaussogram_partitions`,
   `gaussogram_to_grid` — as in Python.
 - `gaussogram_coefficient_geometry`, `gaussogram_coefficient_adjacency`
