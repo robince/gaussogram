@@ -42,6 +42,18 @@ the Gaussian "dead zones" at octave joins that the single dyadic cover suffers.
 `N` must be a power of two. The Gaussian window is the default; a `box` window is
 also available.
 
+If you edit coefficients before inverting (thresholding, masking, denoising),
+prefer `dyadic_dual_real`. The `dyadic_real` inverse has to divide by its window,
+which falls to a gain of about 0.11 at the band edges at `bands_per_octave = 1`,
+so changes there are strongly amplified: at `N = 256` the condition number in
+power is about 166, against 5 for the dual scheme (10 against 4 at
+`bands_per_octave = 2`).
+
+In `dyadic_complex`, positive and negative frequencies are split into different
+bands (for `N = 16`: `+1`, `+2…+3`, `+4…+7`, but `−1`, `−2`, `−3…−4`, `−5…−8`). This
+follows the reference implementation. It means `z` and `conj(z)` do not give
+mirrored coefficients, so take care when comparing `+f` with `−f`.
+
 No offset band can be centred on Nyquist (it would need bins above `N/2`), so in
 `dyadic_dual_real` the upper half of the top dyadic band is covered by that band
 alone. Its window shape is the `top_window` option:
@@ -188,7 +200,8 @@ C = h.forward_batch(np.random.randn(100, 512))   # (100, N/2+1)
   graph (`time` / `band` / `dual` edges) for GNNs, graph-Laplacian smoothness, or
   structured-sparsity groups — letting a model use the packed ~N vector natively
   without densifying it to a grid. Cross-band edges join coefficients whose
-  time tiles overlap. The graph does not wrap from the end of the record to
+  time tiles overlap. The Nyquist coefficient has no edges, because it spans the
+  whole record and would connect every top-band coefficient. The graph does not wrap from the end of the record to
   its start unless you pass `circular=True`. `to_sparse_adjacency(adj, n, …)` converts that
   graph to a sparse matrix for cluster-based statistics (MNE/FieldTrip
   permutation clustering, TFCE) or `scipy` connected components.
