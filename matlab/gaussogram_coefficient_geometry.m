@@ -2,7 +2,7 @@ function geom = gaussogram_coefficient_geometry(n, varargin)
 %GAUSSOGRAM_COEFFICIENT_GEOMETRY  Time-frequency tile of every packed coefficient.
 %   geom = GAUSSOGRAM_COEFFICIENT_GEOMETRY(n)
 %   geom = GAUSSOGRAM_COEFFICIENT_GEOMETRY(n, 'scheme', s, 'window', w, ...
-%              'top_window', t, 'bands_per_octave', b)
+%              'top_window', t, 'bands_per_octave', b, 'fs', fs, 'start', s0)
 %
 %   Describes where each coefficient lives in the time-frequency plane, so a
 %   model can work on the packed ~N vector directly (positional features for a
@@ -27,13 +27,19 @@ function geom = gaussogram_coefficient_geometry(n, varargin)
 %     geom.band   - 1-based index of the coefficient's band into the
 %                   GAUSSOGRAM_SCHEME_BANDS arrays (Python's band + 1).
 %
+%   'fs' (default [], samples and bins): the sampling rate in Hz. Gives time
+%   and dt in seconds, freq and df in Hz (then dt .* df == 1) and logf as log2
+%   of Hz. 'start' (default 0) is the 0-based sample that counts as time 0, such
+%   as the start field of GAUSSOGRAM_PAD_SIGNAL.
+%
 %   With 'bands_per_octave' > 1, level and sub together locate a coefficient
 %   on the (log-frequency, sub-band) lattice.
 %
 %   See also GAUSSOGRAM_COEFFICIENT_ADJACENCY, GAUSSOGRAM_SCHEME_BANDS,
 %   GAUSSOGRAM_TO_GRID.
 
-opts = gaussogram_parse_opts(varargin{:});
+[extra, rest] = gaussogram_take_opts(struct('fs', [], 'start', 0), varargin{:});
+opts = gaussogram_parse_opts(rest{:});
 bands = gaussogram_scheme_bands(n, 'scheme', opts.scheme, 'window', opts.window, ...
     'top_window', opts.top_window, 'bands_per_octave', opts.bands_per_octave);
 n = double(n);
@@ -73,7 +79,17 @@ for b = 1:nb
     geom.tiling(idx) = b_tiling(b);
     geom.band(idx) = b;
 end
-geom.logf = log2(max(abs(geom.freq), 0.5));
+geom.time = geom.time - extra.start;
+half_bin = 0.5;
+if ~isempty(extra.fs)
+    fs = gaussogram_check_fs(extra.fs);
+    geom.time = geom.time / fs;
+    geom.dt = geom.dt / fs;
+    geom.freq = geom.freq * fs / n;
+    geom.df = geom.df * fs / n;
+    half_bin = half_bin * fs / n;
+end
+geom.logf = log2(max(abs(geom.freq), half_bin));
 % Same field order as the Python CoeffGeometry.
 geom = orderfields(geom, {'time', 'freq', 'dt', 'df', 'logf', 'level', 'sub', ...
     'tiling', 'band'});

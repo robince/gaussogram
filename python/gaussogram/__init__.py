@@ -19,12 +19,17 @@ from ._api import (
     to_sparse_adjacency,
 )
 from ._phase import coefficient_phase
+from ._records import PaddedSignal, coefficient_power, coefficient_valid, pad_signal
 
 __all__ = [
     "BandLayout",
     "CoeffAdjacency",
     "CoeffGeometry",
     "Gaussogram1d",
+    "PaddedSignal",
+    "coefficient_power",
+    "coefficient_valid",
+    "pad_signal",
     "coefficient_adjacency",
     "to_sparse_adjacency",
     "coefficient_geometry",
