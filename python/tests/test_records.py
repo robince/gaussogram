@@ -55,9 +55,10 @@ def test_pad_rejects(bad):
 # ---- edge mask ---------------------------------------------------------------
 
 
-@pytest.mark.parametrize("opts", OPTS)
-def test_valid_coefficients_ignore_what_is_outside(opts):
-    n, start, length = 1024, 200, 600
+@pytest.mark.parametrize("start, length", [(200, 600), (128, 769)])
+@pytest.mark.parametrize("opts", OPTS + [dict(window_type="box")])
+def test_valid_coefficients_ignore_what_is_outside(opts, start, length):
+    n = 1024
     valid = g.coefficient_valid(n, start, length, **opts)
     assert 0.2 < valid.mean() < length / n
     # Energy a coefficient takes from outside the record, for white noise.
@@ -72,7 +73,7 @@ def test_valid_coefficients_ignore_what_is_outside(opts):
         total += e
         out += e * outside[s]
     frac = out / total
-    assert frac[valid].max() < 0.0125  # tol, with a little discretisation slack
+    assert frac[valid].max() <= 0.01 + 1e-12  # the default tol, exactly
     if opts.get("window_type") == "box":
         return  # its side lobes reach about 10 samples, so little is left
     # Not needlessly strict: what is rejected inside the record is near an edge.

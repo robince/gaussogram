@@ -118,17 +118,17 @@ def _band_screens(
 
 def _response_reach(screen: NDArray[np.float64], n: int, tol: float) -> float:
     """Smallest ``T`` (samples) such that at most ``tol`` of the energy of the
-    band's time response lies further than ``T`` from its centre."""
+    band's time response lies further than ``T`` from its centre. Evaluated at
+    every signal sample, so the bound is exact."""
     w = len(screen)
     if w == 1:
         return np.inf  # constant over the whole record
-    m = 8 * w  # interpolate the response between the band's own samples
-    energy = np.abs(np.fft.ifft(screen, m)) ** 2
-    # Fold +t and -t together: energy at distance k * n / m, k = 0..m/2.
-    folded = energy[: m // 2 + 1].copy()
-    folded[1 : m // 2] += energy[: m // 2 : -1]
+    energy = np.abs(np.fft.ifft(screen, n)) ** 2
+    # Fold +t and -t together: energy at distance k = 0..n/2 samples.
+    folded = energy[: n // 2 + 1].copy()
+    folded[1 : n // 2] += energy[: n // 2 : -1]
     outside = 1.0 - np.cumsum(folded) / folded.sum()
-    return int(np.argmax(outside <= tol)) * n / m
+    return int(np.argmax(outside <= tol))
 
 
 def coefficient_valid(

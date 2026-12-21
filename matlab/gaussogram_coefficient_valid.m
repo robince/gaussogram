@@ -34,14 +34,13 @@ for b = 1:numel(bands.width)
     if w == 1
         continue;   % constant over the whole record
     end
-    % Interpolate the time response between the band's own samples, and fold
-    % +t and -t together: energy at distance k*n/m, k = 0..m/2.
-    m = 8 * w;
-    energy = abs(ifft(screens{b}, m)).^2;
-    folded = energy(1:m / 2 + 1);
-    folded(2:m / 2) = folded(2:m / 2) + energy(m:-1:m / 2 + 2);
+    % Time response at every signal sample, with +t and -t folded together:
+    % energy at distance k = 0..n/2 samples.
+    energy = abs(ifft(screens{b}, n)).^2;
+    folded = energy(1:n / 2 + 1);
+    folded(2:n / 2) = folded(2:n / 2) + energy(n:-1:n / 2 + 2);
     outside = 1 - cumsum(folded) / sum(folded);
-    reach = (find(outside <= o.tol, 1) - 1) * n / m;
+    reach = find(outside <= o.tol, 1) - 1;
     t = (0:w - 1).' * (n / w);
     valid(bands.out_off(b) + (1:w)) = t - reach >= o.start & t + reach <= o.start + len - 1;
 end
