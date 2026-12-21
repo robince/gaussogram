@@ -90,6 +90,36 @@ impulse ridge widens; the tones and chirp sharpen in frequency):
 See [`reports/bands_per_octave.md`](reports/bands_per_octave.md) for the full
 write-up (including the invertible `dyadic_real` version).
 
+### Phase convention
+
+Magnitudes need no care, and neither does any phase comparison at the *same*
+coefficient, such as phase locking across trials or the phase difference between
+two channels. To compare phase across time or between bands, use
+`coefficient_phase` instead of taking the angle of the coefficients directly.
+
+Phase only has a meaning against a reference. The stored coefficients use each
+band's **lower edge** `lo`, because that is what the per-band inverse FFT gives.
+Sample `j` of a band of width `w` sits at time `t = j·N/w` and is stored as
+
+```
+stored = relative · exp(−2πi · lo · t / N)
+```
+
+`coefficient_phase` converts this to one of two standard conventions:
+
+| `reference` | phase means | typical use |
+|---|---|---|
+| `"relative"` *(default)* | position in the cycle at that moment (0 at a peak, ±π at a trough), as for the Hilbert transform and complex wavelets | phase-amplitude coupling, spike-phase relationships, peak/trough questions |
+| `"absolute"` | phase against a cosine at the band centre with its peak at sample 0, as in the S-transform; constant for a steady tone at the centre | phase stability over time, frequency within a band |
+
+They carry the same information: `absolute = relative − 2π·f·t/N` for a band
+centred on bin `f`. In the real schemes, the stored value is the absolute one
+with alternating signs, `(−1)^j`, so the raw angle of a steady band-centre tone
+flips by π at every sample.
+
+`coefficient_phase` returns angles for analysis. Always pass the stored
+coefficients to the inverse.
+
 ## Install & quick start
 
 Build the native extension into the project environment with
@@ -140,6 +170,8 @@ C = h.forward_batch(np.random.randn(100, 512))   # (100, N/2+1)
   C-contiguous `(count, N)` array, parallel across rows), `.inverse(c)`.
   One handle per thread; the free functions are thread-safe.
 - `scheme_bands(n, …)` / `output_len(n, …)` — per-band geometry (`BandLayout`) and packed length.
+- `coefficient_phase(coeffs, n, reference="relative", …)` — phase in radians against
+  a stated reference, `"relative"` or `"absolute"` (see *Phase convention*).
 - `partitions(n)` / `real_partitions(n)` — legacy partition boundaries.
 - `to_grid(coeffs, n, …)` — render packed coefficients to an image, `(N/2+1, N)`
   by default or `(n_freq, n_time)` (use a screen-sized shape for long signals:
@@ -187,6 +219,8 @@ grid = gaussogram_to_grid(c, 512, 'scheme', 'dyadic_real', 'bands_per_octave', 2
   `'bands_per_octave'` and `'top_window'` must match the forward call.
 - `Gaussogram1d(n, …)` — reusable engine: `.forward(x)` (vector or batch
   matrix), `.inverse(c)` for both real schemes.
+- `gaussogram_coefficient_phase(c, n, 'reference', r, …)` — phase in radians,
+  `'relative'` (default) or `'absolute'`, as in Python.
 - `gaussogram_scheme_bands`, `gaussogram_output_len`, `gaussogram_partitions`,
   `gaussogram_to_grid` — as in Python.
 - `gaussogram_coefficient_geometry`, `gaussogram_coefficient_adjacency`
