@@ -39,7 +39,8 @@ the Gaussian "dead zones" at octave joins that the single dyadic cover suffers.
 | `dyadic_real` | real | `N/2 + 1` | **yes** | baseline single dyadic cover; the invertible, critically-sampled transform |
 | `dyadic_complex` | complex | `N` | no | symmetric complex dyadic scheme (port of the legacy complex transform); min `N = 8` |
 
-`N` must be a power of two. The `window_type` option sets the frequency taper of
+`N` must be a power of two; `pad_signal` prepares records of any other length (see
+*Real recordings*). The `window_type` option sets the frequency taper of
 each band:
 
 - `"gaussian"` *(default)*: the S-transform Gaussian, whose width is set by the
@@ -51,9 +52,9 @@ each band:
 If you edit coefficients before inverting (thresholding, masking, denoising),
 prefer `dyadic_dual_real`. The `dyadic_real` inverse has to divide by its window,
 which falls to a gain of about 0.11 at the band edges at `bands_per_octave = 1`,
-so changes there are strongly amplified: at `N = 256` the condition number in
-power is about 166, against 5 for the dual scheme (10 against 4 at
-`bands_per_octave = 2`).
+so changes there are strongly amplified: at `N = 1024` its condition number (ratio
+of the largest to the smallest total window power over frequency) is about 83,
+against 3.5 for the dual scheme (4.9 against 4.4 at `bands_per_octave = 2`).
 
 In `dyadic_complex`, positive and negative frequencies are split into different
 bands (for `N = 16`: `+1`, `+2…+3`, `+4…+7`, but `−1`, `−2`, `−3…−4`, `−5…−8`). This
@@ -69,7 +70,7 @@ alone. Its window shape is the `top_window` option:
   frame (condition number about 3.5 instead of 84 at `N = 1024`,
   `bands_per_octave = 1`), and being symmetric it adds almost no ringing to the
   band's time response. At `bands_per_octave >= 2` the plain Gaussian is already
-  this wide, so nothing changes.
+  this wide, so nothing changes; the `"matched"` window is always widened.
 - `"gaussian"`: the plain Gaussian every other band uses (the default before
   this option existed); content near Nyquist is attenuated to about 0.11.
 - `"flat"`: the plain Gaussian held at its peak value up to Nyquist. It also

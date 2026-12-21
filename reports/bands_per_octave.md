@@ -37,9 +37,9 @@ count. Concretely, for `dyadic_dual_real` (N=512) the bands redistribute but the
 
 | `bpo` | n_bands | band @bin96: `df` (bins) | `dt` (samples) |
 |---:|---:|---:|---:|
-| 1 | 16 | 64 | 8 |
-| 2 | 29 | 32 | 16 |
-| 4 | 51 | 16 | 32 |
+| 1 | 17 | 64 | 8 |
+| 2 | 30 | 32 | 16 |
+| 4 | 52 | 16 | 32 |
 
 Frequency extent halves and time extent doubles at each step, in lockstep.
 

@@ -106,7 +106,7 @@ Temporal width (FWHM, samples; **lower = better time isolation**):
 | `pywt` / `dtcwt` | 16 / 17 | 6 / 7 | **2 / 3** |
 | `pou_A` | 13 | 7 | 7 |
 | `two_channel_ramp` | 23 | 12 | 10 |
-| `gaussogram_dual` | 27 | 11 | 9 |
+| `gaussogram_dual` | 27 | 11 | 5 |
 | **`nsgt` (4 bpo)** | **89** | **33** | **18** |
 | `cwt:GMW` | 65 | 25 | 15 |
 | `stft` | 43 | 43 | 43 (uniform) |

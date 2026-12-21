@@ -28,8 +28,8 @@ uv run --no-sync python -m pytest benchmarks
 
 Quick: N=256, 1024, 4096; two real Gaussogram schemes at 1 and 4 bands/octave.
 Full: powers of two from 256 through 16384; both schemes at 1, 2, 4, 8, 16
-bands/octave, Gaussian/box windows, and both Nyquist flat-top values for the
-dual scheme (the single scheme only supports false).
+bands/octave, Gaussian/box windows, and all three `top_window` shapes for the
+dual scheme (the single scheme only supports the default).
 `--sizes` and `--methods` override the preset's sizes and method selection.
 Grid and extended comparisons are opt-in for both presets.
 
