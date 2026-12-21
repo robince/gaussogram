@@ -8,8 +8,13 @@
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum WindowKind {
+    /// The S-transform Gaussian: `sigma = fcentre / (2 pi)` bins.
     Gaussian,
+    /// No taper.
     Box,
+    /// A Gaussian matched to the band: `sigma = width / 4` bins (see
+    /// [`matched_sigma`]).
+    Matched,
 }
 
 impl WindowKind {
@@ -17,6 +22,7 @@ impl WindowKind {
         match name {
             "gaussian" => Some(WindowKind::Gaussian),
             "box" => Some(WindowKind::Box),
+            "matched" => Some(WindowKind::Matched),
             _ => None,
         }
     }
@@ -61,6 +67,16 @@ pub fn wide_top_sigma(width: usize) -> f64 {
     (width as f64 / 2.0) / (2.0 * (1.0 / TOP_EDGE_GAIN).ln()).sqrt()
 }
 
+/// Standard deviation in bins of the [`WindowKind::Matched`] Gaussian for a
+/// band of `width` bins. The gain at the band edges is `exp(-2) ~ 0.135`
+/// whatever the number of bands per octave, so subdividing an octave does not
+/// turn the window into a box (whose time response rings). At one band per
+/// octave this is within 5% of the S-transform width of a tiling-A band,
+/// `1.5 width / (2 pi)`.
+pub fn matched_sigma(width: usize) -> f64 {
+    width as f64 / 4.0
+}
+
 const SQRT_2PI: f64 = 2.506_628_274_631_000_7; // sqrt(2*PI)
 
 /// `exp(x)` is exactly `0.0` in f64 for `x` below about -745.13; samples whose
@@ -102,6 +118,10 @@ impl GaussianScreens {
             #[cfg(feature = "fft-rustfft")]
             fft: None,
         }
+    }
+
+    pub(crate) fn n(&self) -> usize {
+        self.n
     }
 
     /// Frequency-domain Gaussian `F[m]`, `m = 0..=n/2`, matching the real part of
@@ -286,6 +306,7 @@ pub fn complex_global_screen(n: usize, kind: WindowKind) -> Vec<f64> {
             // (unlike `windowsFromPars`), so no width-1 special case here.
             WindowKind::Gaussian => screens.band(fcentre, fwidth),
             WindowKind::Box => box_band_screen(fwidth),
+            WindowKind::Matched => gaussian_sigma_screen(n, matched_sigma(fwidth), fwidth),
         };
 
         for (k, &val) in band.iter().enumerate() {

@@ -96,12 +96,14 @@ fn kind_from_id(window_id: i32) -> Option<WindowKind> {
     match window_id {
         0 => Some(WindowKind::Gaussian),
         1 => Some(WindowKind::Box),
+        2 => Some(WindowKind::Matched),
         _ => None,
     }
 }
 
 /// Create an engine with one band per octave. `scheme_id`: 0=dyadic_dual_real,
-/// 1=dyadic_real, 2=dyadic_complex. `window_id`: 0=gaussian, 1=box.
+/// 1=dyadic_real, 2=dyadic_complex. `window_id`: 0=gaussian, 1=box,
+/// 2=matched.
 /// `top_window_id` (the top band of dyadic_dual_real): 0=wide Gaussian
 /// (default), 1=flat top, 2=plain Gaussian; other schemes accept only 0, and an
 /// unknown id returns STATUS_UNSUPPORTED_OPTION. On success writes the handle

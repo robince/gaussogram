@@ -39,8 +39,26 @@ the Gaussian "dead zones" at octave joins that the single dyadic cover suffers.
 | `dyadic_real` | real | `N/2 + 1` | **yes** | baseline single dyadic cover; the invertible, critically-sampled transform |
 | `dyadic_complex` | complex | `N` | no | symmetric complex dyadic scheme (port of the legacy complex transform); min `N = 8` |
 
-`N` must be a power of two. The Gaussian window is the default; a `box` window is
-also available.
+`N` must be a power of two. The `window_type` option sets the frequency taper of
+each band:
+
+- `"gaussian"` *(default)*: the S-transform Gaussian, whose width is set by the
+  band's centre frequency (`σ = fc/2π` bins).
+- `"matched"`: a Gaussian whose width is set by the band's own width
+  (`σ = width/4` bins). Recommended with `bands_per_octave >= 2` (see below).
+- `"box"`: no taper.
+
+If you edit coefficients before inverting (thresholding, masking, denoising),
+prefer `dyadic_dual_real`. The `dyadic_real` inverse has to divide by its window,
+which falls to a gain of about 0.11 at the band edges at `bands_per_octave = 1`,
+so changes there are strongly amplified: at `N = 256` the condition number in
+power is about 166, against 5 for the dual scheme (10 against 4 at
+`bands_per_octave = 2`).
+
+In `dyadic_complex`, positive and negative frequencies are split into different
+bands (for `N = 16`: `+1`, `+2…+3`, `+4…+7`, but `−1`, `−2`, `−3…−4`, `−5…−8`). This
+follows the reference implementation. It means `z` and `conj(z)` do not give
+mirrored coefficients, so take care when comparing `+f` with `−f`.
 
 No offset band can be centred on Nyquist (it would need bins above `N/2`), so in
 `dyadic_dual_real` the upper half of the top dyadic band is covered by that band
@@ -87,8 +105,56 @@ impulse ridge widens; the tones and chirp sharpen in frequency):
 
 ![bands_per_octave on the dyadic_dual_real scheme](reports/figures/bpo_dyadic_dual_real.png)
 
+The default Gaussian does not narrow as the bands do, so at
+`bands_per_octave >= 2` the band edges cut it off and the time response rings.
+`window_type="matched"` keeps the same shape for every value. The table gives the
+fraction of an impulse's energy that lands more than two samples away from it in
+the band (`N = 1024`, worst band of the octave `[N/8, N/4)`, averaged over impulse
+positions):
+
+| `bands_per_octave` | `"gaussian"` | `"matched"` |
+|---:|---:|---:|
+| 1 | 0.13% | 0.18% |
+| 2 | 2.80% | 0.18% |
+| 4 | 4.38% | 0.18% |
+| 8 | 4.61% | 0.18% |
+
+Use it with `dyadic_dual_real`, whose offset bands cover the sub-band edges. With
+`dyadic_real` alone, a matched window attenuates tones at every sub-band edge (to a
+gain of about 0.14), and the inverse amplifies edits there.
+
 See [`reports/bands_per_octave.md`](reports/bands_per_octave.md) for the full
 write-up (including the invertible `dyadic_real` version).
+
+### Phase convention
+
+Magnitudes need no care, and neither does any phase comparison at the *same*
+coefficient, such as phase locking across trials or the phase difference between
+two channels. To compare phase across time or between bands, use
+`coefficient_phase` instead of taking the angle of the coefficients directly.
+
+Phase only has a meaning against a reference. The stored coefficients use each
+band's **lower edge** `lo`, because that is what the per-band inverse FFT gives.
+Sample `j` of a band of width `w` sits at time `t = j·N/w` and is stored as
+
+```
+stored = relative · exp(−2πi · lo · t / N)
+```
+
+`coefficient_phase` converts this to one of two standard conventions:
+
+| `reference` | phase means | typical use |
+|---|---|---|
+| `"relative"` *(default)* | position in the cycle at that moment (0 at a peak, ±π at a trough), as for the Hilbert transform and complex wavelets | phase-amplitude coupling, spike-phase relationships, peak/trough questions |
+| `"absolute"` | phase against a cosine at the band centre with its peak at sample 0, as in the S-transform; constant for a steady tone at the centre | phase stability over time, frequency within a band |
+
+They carry the same information: `absolute = relative − 2π·f·t/N` for a band
+centred on bin `f`. In the real schemes, the stored value is the absolute one
+with alternating signs, `(−1)^j`, so the raw angle of a steady band-centre tone
+flips by π at every sample.
+
+`coefficient_phase` returns angles for analysis. Always pass the stored
+coefficients to the inverse.
 
 ## Install & quick start
 
@@ -158,6 +224,8 @@ xr = p.restore(g.inverse_real(c))                 # original samples, trend adde
   C-contiguous `(count, N)` array, parallel across rows), `.inverse(c)`.
   One handle per thread; the free functions are thread-safe.
 - `scheme_bands(n, …)` / `output_len(n, …)` — per-band geometry (`BandLayout`) and packed length.
+- `coefficient_phase(coeffs, n, reference="relative", …)` — phase in radians against
+  a stated reference, `"relative"` or `"absolute"` (see *Phase convention*).
 - `pad_signal(x, min_pad=0, mode="reflect", detrend=None)` — pad real signals of
   any length to a power of two. Returns a `PaddedSignal` (`x`, `start`, `length`,
   `trend`, `n`, `.restore(y)`).
@@ -183,7 +251,8 @@ xr = p.restore(g.inverse_real(c))                 # original samples, trend adde
   graph (`time` / `band` / `dual` edges) for GNNs, graph-Laplacian smoothness, or
   structured-sparsity groups — letting a model use the packed ~N vector natively
   without densifying it to a grid. Cross-band edges join coefficients whose
-  time tiles overlap. The graph does not wrap from the end of the record to
+  time tiles overlap. The Nyquist coefficient has no edges, because it spans the
+  whole record and would connect every top-band coefficient. The graph does not wrap from the end of the record to
   its start unless you pass `circular=True`. `to_sparse_adjacency(adj, n, …)` converts that
   graph to a sparse matrix for cluster-based statistics (MNE/FieldTrip
   permutation clustering, TFCE) or `scipy` connected components.
@@ -214,6 +283,8 @@ grid = gaussogram_to_grid(c, 512, 'scheme', 'dyadic_real', 'bands_per_octave', 2
   `'bands_per_octave'` and `'top_window'` must match the forward call.
 - `Gaussogram1d(n, …)` — reusable engine: `.forward(x)` (vector or batch
   matrix), `.inverse(c)` for both real schemes.
+- `gaussogram_coefficient_phase(c, n, 'reference', r, …)` — phase in radians,
+  `'relative'` (default) or `'absolute'`, as in Python.
 - `gaussogram_pad_signal`, `gaussogram_unpad_signal`,
   `gaussogram_coefficient_valid`, `gaussogram_coefficient_power` — helpers for real
   recordings, as in Python (`gaussogram_coefficient_geometry` takes `'fs'` and

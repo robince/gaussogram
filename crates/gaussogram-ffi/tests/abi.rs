@@ -187,6 +187,31 @@ fn create_ex_bands_per_octave_matches_core() {
 }
 
 #[test]
+fn window_ids_build_the_expected_windows() {
+    let n = 64;
+    let x = signal(n, 9.0);
+    for (id, kind) in [
+        (0, WindowKind::Gaussian),
+        (1, WindowKind::Box),
+        (2, WindowKind::Matched),
+    ] {
+        let engine = build(dyadic_dual_real_with(n, kind, TopWindow::Wide, 2).unwrap());
+        let olen = engine.output_len();
+        let mut expected = vec![Complex::new(0.0, 0.0); olen];
+        engine.forward(&x, &mut expected).unwrap();
+        let mut h: *mut GaussogramHandle = ptr::null_mut();
+        assert_eq!(unsafe { gaussogram_create_ex(0, n, id, 0, 2, &mut h) }, STATUS_OK);
+        let mut out = vec![0.0f64; 2 * olen];
+        let st = unsafe { gaussogram_forward_real(h, x.as_ptr(), n, out.as_mut_ptr(), olen) };
+        assert_eq!(st, STATUS_OK);
+        for (k, e) in expected.iter().enumerate() {
+            assert_eq!((out[2 * k], out[2 * k + 1]), (e.re, e.im));
+        }
+        unsafe { gaussogram_destroy(h) };
+    }
+}
+
+#[test]
 fn create_ex_rejects_bad_options() {
     let mut h: *mut GaussogramHandle = ptr::null_mut();
     // An invalid value is STATUS_BANDS_PER_OCTAVE for every scheme, including

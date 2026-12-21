@@ -159,10 +159,24 @@ def gft1d_real(
 
     ``bands_per_octave`` (a power of two) subdivides each dyadic octave into that
     many frequency sub-bands, trading time resolution for frequency resolution.
+    With 2 or more, consider ``window_type="matched"``.
     It does **not** change the output length — ``dyadic_real`` stays ``N/2+1`` and
     ``dyadic_dual_real`` stays ``N-1`` for every value — it only reshapes the
     tiling. Running a few values (e.g. 1, 2, 4) gives complementary
     multiresolution views for far less data than a dense spectrogram.
+
+    ``window_type`` is the frequency taper of each band:
+
+    * ``"gaussian"`` (default): the S-transform Gaussian, ``sigma = fc / 2 pi``
+      bins for band centre ``fc``. It does not narrow with the bands, so with
+      ``bands_per_octave >= 2`` the band edges cut it off and the time response
+      rings: up to 2.8% of an impulse's energy in a band lands more than two
+      samples away at 2 bands per octave and 4.4% at 4, against 0.1% at 1.
+    * ``"matched"``: a Gaussian with ``sigma = width / 4`` bins, so the shape is
+      the same for every ``bands_per_octave`` and that figure stays near 0.2%.
+      Best with ``dyadic_dual_real``: on its own, ``dyadic_real`` then
+      attenuates tones at every sub-band edge (gain about 0.14).
+    * ``"box"``: no taper.
 
     ``top_window`` shapes the top band of ``dyadic_dual_real`` (tiling A's band
     just below Nyquist, whose upper half no tiling-B band covers). ``None``
@@ -173,7 +187,7 @@ def gft1d_real(
       (frame condition number ~3.5 instead of ~84 at ``bands_per_octave=1``)
       with almost no ringing in the band's time response. At
       ``bands_per_octave >= 2`` the plain Gaussian is already as wide, so
-      nothing changes.
+      nothing changes (the matched window is always widened).
     * ``"gaussian"``: the plain Gaussian every other band uses.
     * ``"flat"``: the plain Gaussian held at its peak value up to Nyquist.
       Conditions the frame too, but the step where the band's FFT wraps makes
@@ -213,6 +227,12 @@ def inverse_real(
       ``sqrt(width)``, undoing the stored ``1/width`` scaling), using both
       tilings, so it is far less sensitive to edits near octave joins than
       inverting tiling A alone.
+
+    Prefer ``dyadic_dual_real`` if you edit coefficients before inverting.
+    ``dyadic_real`` has to divide by its window, whose gain falls to about 0.11
+    at the band edges with ``bands_per_octave=1``, so an edit or error there is
+    amplified up to about 9 times in amplitude (about 1.6 times for the dual
+    scheme).
 
     ``scheme=None`` infers the scheme from the length: ``N/2+1`` is always
     ``2^k+1`` and ``N-1`` is always ``2^k-1``, which never coincide.
@@ -423,8 +443,9 @@ def to_grid(
         and linearly interpolates between adjacent band centres, giving a smooth
         frequency axis with no block seams. With ``dyadic_dual_real`` the offset
         B bands add extra centre nodes, so the interpolation is finer.
-        ``"gauss"`` weights each band's row by its **actual Gaussian window**
-        across frequency (peak at ``fcentre``, ``σ_f = fcentre / 2π``) and
+        ``"gauss"`` weights each band's row by its **actual window**
+        across frequency (peak at ``fcentre``, ``σ_f = fcentre / 2π``, or
+        ``width / 4`` for ``window_type="matched"``) and
         normalises across overlapping bands (partition of unity). Unlike
         ``"block"`` (which smears a band over its full ``±3σ`` storage support ≈
         1.58 octaves) and ``"linear"`` (which spreads it linearly to the
@@ -433,7 +454,8 @@ def to_grid(
         blob at its frequency. Best matches the transform's real resolution for
         the overlapping dual scheme. The top band of ``dyadic_dual_real``
         follows ``top_window`` (wider for ``"wide"``, flat above its peak for
-        ``"flat"``), as in the forward transform.
+        ``"flat"``), as in the forward transform. With ``window_type="box"``
+        the window is flat over the band, and so are the weights.
     normalize:
         Per-band brightness normalisation. A spectral line of fixed amplitude
         produces coefficients of magnitude ``∝ 1/width``, so wider (higher-
@@ -549,19 +571,17 @@ def to_grid(
                 continue
             row = band_row(off, w)
             rows = row_freqs[r0:r1]
-            if w == 1 or fc == 0:
-                # DC / width-1 bands carry no taper: flat over their support.
+            if w == 1 or window_type == "box":
+                # Width-1 bands and box windows carry no taper: flat over
+                # their support.
                 wj = np.ones(r1 - r0, dtype=np.float64)
             else:
-                sigma = fc / (2.0 * np.pi)  # freq-domain σ of the band Gaussian
+                # Frequency-domain σ of the band Gaussian; width / 4 mirrors
+                # matched_sigma in the Rust core.
+                sigma = w / 4.0 if window_type == "matched" else fc / (2.0 * np.pi)
                 # Mirror the forward transform's top window on the dual scheme's
                 # top band (the one ending just below the width-1 Nyquist band).
-                # Box windows ignore top_window in the transform, so here too.
-                is_top = (
-                    scheme == "dyadic_dual_real"
-                    and window_type == "gaussian"
-                    and lo + w == n // 2
-                )
+                is_top = scheme == "dyadic_dual_real" and lo + w == n // 2
                 if is_top and top == "wide":
                     sigma_wide = (w / 2.0) / np.sqrt(2.0 * np.log(1.0 / _TOP_EDGE_GAIN))
                     sigma = max(sigma, sigma_wide)
@@ -766,6 +786,11 @@ def coefficient_adjacency(
     three fine ones, and a fine coefficient on a coarse tile boundary links to
     both coarse neighbours.
 
+    The Nyquist coefficient of the real schemes has no edges. Its tile spans the
+    whole record next to the band with the finest time resolution, so joining
+    them would put every top-band coefficient within two steps of every other
+    and merge unrelated events into one cluster.
+
     The transform is circular, but by default the graph is not: no edge joins
     the end of the record to its start, so clusters (e.g. permutation cluster
     statistics) cannot wrap from ``t ≈ n`` to ``t = 0``. Pass
@@ -798,9 +823,17 @@ def coefficient_adjacency(
             add(b["gidx"][:-1], b["gidx"][1:], 0)
         if circular and b["w"] >= 3:
             add(b["gidx"][-1], b["gidx"][0], 0)
-    # band: frequency-adjacent bands within each tiling, time-aligned
+    # band: frequency-adjacent bands within each tiling, time-aligned. The real
+    # schemes' width-1 Nyquist band is left out: its one coefficient spans the
+    # whole record, so it would link to every coefficient of the top band.
+    def is_nyquist(b):
+        return scheme != "dyadic_complex" and b["lo"] == n // 2
+
     for tl in (0, 1):
-        tb = sorted((b for b in bands if b["tiling"] == tl), key=lambda b: b["fc"])
+        tb = sorted(
+            (b for b in bands if b["tiling"] == tl and not is_nyquist(b)),
+            key=lambda b: b["fc"],
+        )
         for a, c in zip(tb[:-1], tb[1:]):
             add(*_connect_by_time(a, c, circular), 1)
     # dual: tiling A <-> tiling B with overlapping frequency support

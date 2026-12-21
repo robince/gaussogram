@@ -18,6 +18,7 @@ from ._api import (
     to_grid,
     to_sparse_adjacency,
 )
+from ._phase import coefficient_phase
 from ._records import PaddedSignal, coefficient_power, coefficient_valid, pad_signal
 
 __all__ = [
@@ -32,6 +33,7 @@ __all__ = [
     "coefficient_adjacency",
     "to_sparse_adjacency",
     "coefficient_geometry",
+    "coefficient_phase",
     "gft1d",
     "gft1d_real",
     "inverse_real",

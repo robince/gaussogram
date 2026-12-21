@@ -43,7 +43,7 @@ fn map_err(e: GaussogramError) -> PyErr {
 fn window_kind(name: &str) -> PyResult<WindowKind> {
     WindowKind::from_name(name).ok_or_else(|| {
         PyValueError::new_err(format!(
-            "window_type must be 'gaussian' or 'box' (got '{name}')"
+            "window_type must be 'gaussian', 'matched' or 'box' (got '{name}')"
         ))
     })
 }

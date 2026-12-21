@@ -21,6 +21,10 @@ function adj = gaussogram_coefficient_adjacency(n, varargin)
 %   ones, and a fine coefficient on a coarse tile boundary links to both
 %   coarse neighbours.
 %
+%   The Nyquist coefficient of the real schemes has no edges. Its tile spans
+%   the whole record next to the band with the finest time resolution, so
+%   joining them would merge unrelated top-band events into one cluster.
+%
 %   'circular' (default false): the transform is circular, but by default the
 %   graph is not, so no edge joins the end of the record to its start and
 %   clusters cannot wrap from t ~ n to t = 0. Pass true for the periodic
@@ -69,9 +73,12 @@ for b = 1:nb
         typ{end + 1} = 0;                     %#ok<AGROW>
     end
 end
-% band: frequency-adjacent bands within each tiling, time-aligned
+% band: frequency-adjacent bands within each tiling, time-aligned. The real
+% schemes' width-1 Nyquist band is left out: its one coefficient spans the
+% whole record, so it would link to every coefficient of the top band.
+is_nyquist = ~strcmpi(opts.scheme, 'dyadic_complex') & lo_all == n / 2;
 for tl = 0:1
-    members = find(b_tiling == tl);
+    members = find(b_tiling == tl & ~is_nyquist);
     [~, order] = sort(b_freq(members));       % stable, like Python's sorted
     members = members(order);
     for k = 1:(numel(members) - 1)
